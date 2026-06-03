@@ -1,11 +1,11 @@
 # Kooperatív 2 robotos  Térképezési Projekt kiterjesztése több világra
 ## Multi-robot exploration
-**Important:** first launch the launch file *(multirobot_navigation_slam_toolbox.launch.py)*, and then run the exploration logic **in a separate terminal** *(explore_map2)*
+**Important:** don't use the launch file *(multirobot_navigation_slam_toolbox.launch.py)*! Run the start_project.py, choose where you want your robots, and then run the exploration logic **in a separate terminal** *(explore_map2)*
 
 **First:**
 
 ```bash
-ros2 launch multi_robot_navigation multirobot_navigation_slam_toolbox.launch.py
+ros2 run multi_robot_navigation start_project.py
 ```
 
 **Then in a separate terminal window:**
