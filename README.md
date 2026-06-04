@@ -34,7 +34,7 @@ Then install dependency:
 sudo apt install python3-shapely
 ```
 
-Don't forget to build (```colcon build```) and source the bash file (```source install/setup.bash```)!
+Don't forget to build (```colcon build```) and source the bash file (```source install/setup.bash```)! If still not working, try clearing your generated files with (```rm -rf build/ install/ log/ src/build/ src/install/ src/log/```), than rebuild with (```colcon build```). 
 
 ## Improved explore: any robots
 The exploration logic was modified: instead of two hardcoded robots, this new exploration logic now scans for robots automatically.
@@ -64,22 +64,33 @@ Az alábbi dokumentáció részletezi a robusztusabb, hiba-ellenálló működé
 
 ## Tartalomjegyzék
 
-1. [Könyvtárak és Kommunikációs Architektúra Cseréje](#1-könyvtárak-és-kommunikációs-architektúra-cseréje)
-2. [Új Adatstruktúrák az Állapotkezeléshez (State Management)](#2-új-adatstruktúrák-az-állapotkezeléshez)
-3. [Új és Módosított Függvények (A Maglogika)](#3-új-és-módosított-függvények)
-   - [clean_expired_blacklists](#clean_expired_blacklists)
-   - [check_and_blacklist_stuck_targets](#check_and_blacklist_stuck_targets)
-   - [get_home_pose](#get_home_pose)
-   - [map_callback](#map_callback)
-   - [publish_selected_frontier & publish_blacklist_markers](#publish_selected_frontier-és-publish_blacklist_markers)
-4. [Navigációs Paraméterek Javítása](#4-navigációs-paraméterek-javítása)
-5. [Összegzés](#5-összegzés)
+- [Kooperatív 2 robotos  Térképezési Projekt kiterjesztése több világra](#kooperatív-2-robotos--térképezési-projekt-kiterjesztése-több-világra)
+  - [Multi-robot exploration](#multi-robot-exploration)
+  - [Python dependency](#python-dependency)
+  - [Improved explore: any robots](#improved-explore-any-robots)
+    - [Scanning procedure:](#scanning-procedure)
+    - [Marker colors](#marker-colors)
+    - [Blacklisting](#blacklisting)
+- [Az explore\_map\_any\_robots.py Továbbfejlesztése és Holtpont-kezelése](#az-explore_map_any_robotspy-továbbfejlesztése-és-holtpont-kezelése)
+  - [Tartalomjegyzék](#tartalomjegyzék)
+  - [1. Könyvtárak és Kommunikációs Architektúra Cseréje](#1-könyvtárak-és-kommunikációs-architektúra-cseréje)
+  - [2. Új Adatstruktúrák az Állapotkezeléshez](#2-új-adatstruktúrák-az-állapotkezeléshez)
+  - [3. Új és Módosított Függvények](#3-új-és-módosított-függvények)
+    - [`clean_expired_blacklists`](#clean_expired_blacklists)
+    - [`check_and_blacklist_stuck_targets`](#check_and_blacklist_stuck_targets)
+    - [`get_home_pose`](#get_home_pose)
+    - [`map_callback`](#map_callback)
+    - [`publish_selected_frontier` és `publish_blacklist_markers`](#publish_selected_frontier-és-publish_blacklist_markers)
+  - [4. Navigációs Paraméterek Javítása](#4-navigációs-paraméterek-javítása)
+    - [A probléma gyökere: Nem Egyező Robot-rádiusz](#a-probléma-gyökere-nem-egyező-robot-rádiusz)
+    - [Alkalmazott javítások](#alkalmazott-javítások)
+  - [5. Összegzés](#5-összegzés)
 
 ---
 
 ## 1. Könyvtárak és Kommunikációs Architektúra Cseréje
 
-* **Új importok:** Bekerült a `ClearEntireCostmap` szerviz hívása. Erre a robotok "memóriájának" programozott tisztításához. Szintén bekerült a `hashlib` és a `colorsys` a dinamikus, robot-specifikus vizualizációhoz.
+* **Új importok:** Bekerült a `ClearEntireCostmap` szerviz hívása. Erre a robotok "memóriájának" programozott tisztításához van szükség. Szintén bekerült a `hashlib` és a `colorsys` a dinamikus, robot-specifikus vizualizációhoz.
 
 ```python
 from nav2_msgs.srv import ClearEntireCostmap
@@ -89,7 +100,7 @@ import colorsys
 ```
 
 * **Action Server helyett Publisher:** Az eredeti kód `ActionClient`-et használt a `MapsToPose` híváshoz. Ezt lecseréltük egy közvetlen `Publisher`-re, amely a `/{robot_name}/goal_pose` topicra küldi a célokat.
-* Ez azért vol hasznos mert az Action Server szigorú állapotgépe hajlamos volt beragadni. A közvetlen topic-publikálás azonnali útvonal-újratervezést kényszerít ki a Nav2-ből, felgyorsítva a felderítést.
+* Ez azért volt hasznos, mert az Action Server szigorú állapotgépe hajlamos volt beragadni. A közvetlen topic-publikálás azonnali útvonal-újratervezést kényszerít ki a Nav2-ből, felgyorsítva a felderítést.
 
 
 
@@ -125,10 +136,10 @@ def check_and_blacklist_stuck_targets(self, map_msg):
 
 ```
 
-Ez a rendszer legfontosabb része a módosítsoknak, amely a holtpontok feloldásáért felel. Három lépésben avatkozik be, ha egy robot 10 másodpercig megakad (Deadlock):
+Ez a rendszer legfontosabb része a módosításoknak, amely a holtpontok feloldásáért felel. Három lépésben avatkozik be, ha egy robot 10 másodpercig megakad (Deadlock):
 
 1. **Costmap Törlése:** Meghívja a `ClearEntireCostmap` szervizt a `local_costmap` és a `global_costmap` esetében is, törölve a fals akadályokat a memóriából.
-2. **Időleges Balcklist:** Ha a robot a cél 5 méteres körzetében ragadt be, a célpontot hozzáadja a `blacklists` szótárhoz a jelenlegi időbélyeggel.
+2. **Időleges Blacklist:** Ha a robot a cél 5 méteres körzetében ragadt be, a célpontot hozzáadja a `blacklists` szótárhoz a jelenlegi időbélyeggel.
 3. **Menekülő Manőver:** Beállítja a `retreat_until` időzítőt `aktuális_idő + 15 másodperc` értékre, és új célként a robot kezdőpontját (`home_pose`) adja meg.
 
 *Példa a Costmap törlési hívásra a függvényből:*
@@ -148,7 +159,7 @@ def get_home_pose(self, map_msg, robot_name):
 ```
 
 * **Működése:** Kiszámolja a robot saját `/map` koordináta-rendszerének origóját (0,0), és a `tf2` segítségével transzformálja azt a közös `world` keretbe.
-* Ez biztosítja a garantált visszavonulási pontot. Mivel a robotok a térkép különböző pontjairól indulnak, a "hazaküldésük" szétválasztja őket egy szűk folyosón történt találkozás esetén de természetesn nem mennek el tlejenen a kiinduló pozícióig csak 15 másodpercig mennek annak az irányábamajd új "úticélt" kapnak. Ez lehetőséet ad hogy új célokkal új útvonalakon próbálkozva addig próbáljanak elemnni egymás mellett amíg nem sikerül.
+* Ez biztosítja a garantált visszavonulási pontot. Mivel a robotok a térkép különböző pontjairól indulnak, a "hazaküldésük" szétválasztja őket egy szűk folyosón történt találkozás esetén de természetesn nem mennek el teljesen a kiinduló pozícióig csak 15 másodpercig mennek annak az irányába majd új "úticélt" kapnak. Ez lehetőséget ad, hogy új célokkal új útvonalakon próbálkozva addig próbáljanak elmenni egymás mellett, amíg nem sikerül.
 
 ### `map_callback`
 
@@ -200,4 +211,4 @@ cost_scaling_factor: 7.0        # Meredekebb költség-gradiens a falak mentén
 
 ## 5. Összegzés
 
-A fenti kiegészítésekkel az `explore_map_any_robots.py` igyekeztünk az eddigi elakadásokat dinamikusan beavatkozással elkerülni. Így már a robotok kooperatív kikerülési és elakadási manővereket tudnak végrehajani és lekezelik a nem állandó akadályok (pl másik robot de akár emberk) jelenlézéz is ezzel javítva a sikeresebb és pontosabb  a térképezés végrehajtását.
+A fenti kiegészítésekkel az `explore_map_any_robots.py` igyekeztünk az eddigi elakadásokat dinamikusan beavatkozással elkerülni. Így már a robotok kooperatív kikerülési és elakadási manővereket tudnak végrehajani és lekezelik a nem állandó akadályok (pl másik robot de akár emberk) jelenlétét is ezzel javítva a sikeresebb és pontosabb  a térképezés végrehajtását.
