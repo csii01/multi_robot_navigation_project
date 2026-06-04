@@ -6,11 +6,11 @@
 
 - [Kooperatív 2 robotos  Térképezési Projekt kiterjesztése több világra](#kooperatív-2-robotos--térképezési-projekt-kiterjesztése-több-világra)
   - [Tartalomjegyzék](#tartalomjegyzék)
-  - [Multi-robot exploration](#multi-robot-exploration)
-  - [Python dependency](#python-dependency)
-  - [Improved explore: any robots](#improved-explore-any-robots)
-    - [Scanning procedure:](#scanning-procedure)
-    - [Marker colors](#marker-colors)
+  - [Több-robotos felfedezés](#több-robotos-felfedezés)
+  - [Python függőség](#python-függőség)
+  - [Továbbfejlesztett felfedezés: tetszőleges robotok](#továbbfejlesztett-felfedezés-tetszőleges-számú-robot)
+    - [Szkennelési eljárás:](#szkennelési-eljárás)
+    - [Marker színek](#marker-színek)
     - [Blacklisting](#blacklisting)
 - [Az explore\_map\_any\_robots.py Továbbfejlesztése és Holtpont-kezelése](#az-explore_map_any_robotspy-továbbfejlesztése-és-holtpont-kezelése)
   - [1. Könyvtárak és Kommunikációs Architektúra Cseréje](#1-könyvtárak-és-kommunikációs-architektúra-cseréje)
@@ -32,60 +32,60 @@
 
 ---
 
-## Multi-robot exploration
-**Important:** first launch the launch file *(multirobot_navigation_slam_toolbox.launch.py)*, and then run the exploration logic **in a separate terminal** *(explore_map2)*
+## Több-robotos felfedezés
+**Fontos:** először el kell indítani a launch fájlt *(multirobot_navigation_slam_toolbox.launch.py)*, majd futtatni kell a felfedező logikát **egy külön terminálban** *(explore_map2)*.
 
-**First:**
+**Először:**
 
 ```bash
 ros2 launch multi_robot_navigation multirobot_navigation_slam_toolbox.launch.py
 ```
 
-**Then in a separate terminal window:**
+**Majd egy külön terminálablakban:**
 ```bash
 ros2 run multi_robot_explore explore_map2
 ```
 
-## Python dependency
-I'm not sure, but if stuff isn't working out for you, you could try installing the Python package shapely.
+## Python függőség
+Amennyiben probléma merülne fel a működéssel, érdemes megpróbálni telepíteni a shapely Python csomagot.
 
-First make sure that your system is up-to-date:
+Először meg kell bizonyosodni arról, hogy a rendszer naprakész:
 
 ```bash
 sudo apt update
 ```
 
-If it is needed, you can upgrade:
+Szükség esetén elvégezhető a frissítés:
 
 ```bash
 sudo apt upgrade
 ```
 
-Then install dependency:
+Ezután telepíteni kell a függőséget:
 
 ```bash
 sudo apt install python3-shapely
 ```
 
-Don't forget to build (```colcon build```) and source the bash file (```source install/setup.bash```)! If still not working, try clearing your generated files with (```rm -rf build/ install/ log/ src/build/ src/install/ src/log/```), than rebuild with (```colcon build```). 
+Nem szabad megfeledkezni a fordításról (```colcon build```) és a bash fájl source-olásáról (```source install/setup.bash```)! Ha továbbra sem működik, meg kell próbálni törölni a generált fájlokat az (```rm -rf build/ install/ log/ src/build/ src/install/ src/log/```) paranccsal, majd újra kell fordítani a rendszert a (```colcon build```) paranccsal. 
 
-## Improved explore: any robots
-The exploration logic was modified: instead of two hardcoded robots, this new exploration logic now scans for robots automatically.
-I created a new file for this exploration logic: ***multi_robot_explore/multi_robot_explore/explore_map_any_robots.py***, which can be started via this command:
+## Továbbfejlesztett felfedezés: tetszőleges számú robot
+A felfedező logika módosításra került: két fixen kódolt (hardcoded) robot helyett ez az új felfedező logika mostantól automatikusan szkenneli a robotokat.
+Létrehoztunk egy új fájlt ehhez a felfedező logikához:
+***multi_robot_explore/multi_robot_explore/explore_map_any_robots.py***, amelyet ezzel a paranccsal lehet elindítani:
 ```bash
 ros2 run multi_robot_explore explore_map_any_robots
 ```
-**As it handles available robots automatically, it is not important if you start this node before or after the launchfile.**
+**Mivel az elérhető robotokat automatikusan kezeli, nem számít, hogy a launch fájl előtt vagy után kerül elindításra ez a node.**
 
-### Scanning procedure:
-The scanning procedure is started every 10 seconds via a timer callback. From all available topics it finds the ones ending with *"/robot_description"*, assuming every robot publihes this kind of topic. If the robot name is not contained in the robot names dictionary, the robot is added to the appropriate internal dictionaries, to handle this new robot.
+### Szkennelési eljárás:
+A szkennelési eljárás 10 másodpercenként indul el egy timer callback segítségével. Az összes elérhető topic közül megkeresi azokat, amelyek *"/robot_description"* végződésűek, feltételezve, hogy minden robot publikál ilyen típusú topicot. Ha a robot neve nem szerepel a robotnevek szótárában (dictionary), akkor a robot hozzáadásra kerül a megfelelő belső szótárakhoz az új robot kezelése érdekében.
 
-### Marker colors
-It is important to have distinct marker colors for each robot. Instead of the hardcoded colors for *robot_1* and *robot_2*, a distinct color is generated from the robot name. A uniform hash function is used to map the robot names to hue values between 0 and 1. This means, that every robot will have a different marker color, and the same robot will always get the same marker color, at every launch.
+### Marker színek
+Fontos, hogy minden robotnak külön marker színe legyen. A *robot_1* és *robot_2* fixen kódolt színei helyett egy egyedi szín generálódik a robot nevéből. Egy egyenletes hash függvény használatával történik a robotok neveinek 0 és 1 közötti színárnyalat (hue) értékekre történő leképezése. Ez azt jelenti, hogy minden robotnak más lesz a marker színe, és ugyanaz a robot minden indításnál mindig ugyanazt a marker színt kapja.
 
 ### Blacklisting
-Originally a potentially unreachable goal position was only blacklisted, if the robot was closer to it, then 1 m. However, this made robots stuck, as there can be unreachable positions further away, so this threshold was increased to 5 m, which resolved the robot-is-stuck issue.
-
+Eredetileg egy potenciálisan elérhetetlen célpozíció csak akkor került feketelistára, ha a robot közelebb volt hozzá, mint 1 méter. Ez azonban a robotok elakadását okozta, mivel lehetnek távolabb is elérhetetlen pozíciók, így ez a küszöbérték 5 méterre lett növelve, ami megoldotta a robotok elakadásának problémáját.
 
 # Az explore_map_any_robots.py Továbbfejlesztése és Holtpont-kezelése
 
