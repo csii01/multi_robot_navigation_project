@@ -1,4 +1,37 @@
 # Kooperatív 2 robotos  Térképezési Projekt kiterjesztése több világra
+
+---
+
+## Tartalomjegyzék
+
+- [Kooperatív 2 robotos  Térképezési Projekt kiterjesztése több világra](#kooperatív-2-robotos--térképezési-projekt-kiterjesztése-több-világra)
+  - [Tartalomjegyzék](#tartalomjegyzék)
+  - [Multi-robot exploration](#multi-robot-exploration)
+  - [Python dependency](#python-dependency)
+  - [Improved explore: any robots](#improved-explore-any-robots)
+    - [Scanning procedure:](#scanning-procedure)
+    - [Marker colors](#marker-colors)
+    - [Blacklisting](#blacklisting)
+- [Az explore\_map\_any\_robots.py Továbbfejlesztése és Holtpont-kezelése](#az-explore_map_any_robotspy-továbbfejlesztése-és-holtpont-kezelése)
+  - [1. Könyvtárak és Kommunikációs Architektúra Cseréje](#1-könyvtárak-és-kommunikációs-architektúra-cseréje)
+  - [2. Új Adatstruktúrák az Állapotkezeléshez](#2-új-adatstruktúrák-az-állapotkezeléshez)
+  - [3. Új és Módosított Függvények](#3-új-és-módosított-függvények)
+    - [`clean_expired_blacklists`](#clean_expired_blacklists)
+    - [`check_and_blacklist_stuck_targets`](#check_and_blacklist_stuck_targets)
+    - [`get_home_pose`](#get_home_pose)
+    - [`map_callback`](#map_callback)
+    - [`publish_selected_frontier` és `publish_blacklist_markers`](#publish_selected_frontier-és-publish_blacklist_markers)
+  - [4. Navigációs Paraméterek Javítása](#4-navigációs-paraméterek-javítása)
+    - [A probléma gyökere: Nem Egyező Robot-rádiusz](#a-probléma-gyökere-nem-egyező-robot-rádiusz)
+    - [Alkalmazott javítások](#alkalmazott-javítások)
+  - [5. Összegzés](#5-összegzés)
+- [A Dinamikus N-Robotos Architektúra Kialakítása (Launch, Map Merge és RViz)](#a-dinamikus-n-robotos-architektúra-kialakítása-launch-map-merge-és-rviz)
+  - [1. Dinamikus Launch Fájl és Jinja2 Sablonok](#1-dinamikus-launch-fájl-és-jinja2-sablonok)
+  - [2. N-Robotos Térkép-összefűzés (Global Bounding Box Algorithm)](#2-n-robotos-térkép-összefűzés-global-bounding-box-algorithm)
+  - [3. Dinamikus és Szinkronizált RViz Vizualizáció](#3-dinamikus-és-szinkronizált-rviz-vizualizáció)
+
+---
+
 ## Multi-robot exploration
 **Important:** first launch the launch file *(multirobot_navigation_slam_toolbox.launch.py)*, and then run the exploration logic **in a separate terminal** *(explore_map2)*
 
@@ -59,34 +92,6 @@ Originally a potentially unreachable goal position was only blacklisted, if the 
 A projekt során az eredeti `explore_map_any_robots.py` kód jelentős architekturális és logikai átalakításon esett át. Az eredeti implementáció (amely a Nav2 Action Servert használta és statikus feketelistákat alkalmazott) szűk folyosókon és dinamikus akadályok (pl. a másik robot) esetén elakadást idézett elő (deadlock). Valamint az eredeti alapkódban volt egy hiba ami a sarkokba való beragadáshoz vezetett. 
 
 Az alábbi dokumentáció részletezi a robusztusabb, hiba-ellenálló működés érdekében bevezetett módosításokat.
-
----
-
-## Tartalomjegyzék
-
-- [Kooperatív 2 robotos  Térképezési Projekt kiterjesztése több világra](#kooperatív-2-robotos--térképezési-projekt-kiterjesztése-több-világra)
-  - [Multi-robot exploration](#multi-robot-exploration)
-  - [Python dependency](#python-dependency)
-  - [Improved explore: any robots](#improved-explore-any-robots)
-    - [Scanning procedure:](#scanning-procedure)
-    - [Marker colors](#marker-colors)
-    - [Blacklisting](#blacklisting)
-- [Az explore\_map\_any\_robots.py Továbbfejlesztése és Holtpont-kezelése](#az-explore_map_any_robotspy-továbbfejlesztése-és-holtpont-kezelése)
-  - [Tartalomjegyzék](#tartalomjegyzék)
-  - [1. Könyvtárak és Kommunikációs Architektúra Cseréje](#1-könyvtárak-és-kommunikációs-architektúra-cseréje)
-  - [2. Új Adatstruktúrák az Állapotkezeléshez](#2-új-adatstruktúrák-az-állapotkezeléshez)
-  - [3. Új és Módosított Függvények](#3-új-és-módosított-függvények)
-    - [`clean_expired_blacklists`](#clean_expired_blacklists)
-    - [`check_and_blacklist_stuck_targets`](#check_and_blacklist_stuck_targets)
-    - [`get_home_pose`](#get_home_pose)
-    - [`map_callback`](#map_callback)
-    - [`publish_selected_frontier` és `publish_blacklist_markers`](#publish_selected_frontier-és-publish_blacklist_markers)
-  - [4. Navigációs Paraméterek Javítása](#4-navigációs-paraméterek-javítása)
-    - [A probléma gyökere: Nem Egyező Robot-rádiusz](#a-probléma-gyökere-nem-egyező-robot-rádiusz)
-    - [Alkalmazott javítások](#alkalmazott-javítások)
-  - [5. Összegzés](#5-összegzés)
-
----
 
 ## 1. Könyvtárak és Kommunikációs Architektúra Cseréje
 
@@ -212,3 +217,34 @@ cost_scaling_factor: 7.0        # Meredekebb költség-gradiens a falak mentén
 ## 5. Összegzés
 
 A fenti kiegészítésekkel az `explore_map_any_robots.py` igyekeztünk az eddigi elakadásokat dinamikusan beavatkozással elkerülni. Így már a robotok kooperatív kikerülési és elakadási manővereket tudnak végrehajani és lekezelik a nem állandó akadályok (pl másik robot de akár emberk) jelenlétét is ezzel javítva a sikeresebb és pontosabb  a térképezés végrehajtását.
+
+
+# A Dinamikus N-Robotos Architektúra Kialakítása (Launch, Map Merge és RViz)
+
+A projekt kezdeti fázisában a rendszer szigorúan két robot (`robot_1` és `robot_2`) egyidejű szimulációjára és térképezésére volt felkészítve. Az architektúra továbbfejlesztése során a teljes kódbázist átalakítottuk egy **tetszőleges számú (N) robotot kezelni képes, dinamikusan skálázható rendszerré**. Ez a módosítás érintette a szimuláció indítását (Launch), a térképek összefűzését (Map Merge) és a vizualizációt (RViz) is.
+
+Az alábbiakban részletezzük azokat az architekturális fejlesztéseket, amelyek ezt a rugalmasságot lehetővé teszik.
+
+## 1. Dinamikus Launch Fájl és Jinja2 Sablonok
+
+Az eredeti statikus YAML konfigurációs fájlokat és a duplikált indítási (Launch) node-okat egy **Jinja2 sablon alapú (templating) rendszerre** cseréltük.
+
+* **Központi Robot Konfiguráció:** A `multirobot_navigation_slam_toolbox.launch.py` fájl elején egyetlen `ROBOTS` lista (tömb) határozza meg az indítandó robotok nevét, kezdeti koordinátáit és egyedi RGB színét. Új robot hozzáadása mindössze egyetlen új sor beszúrását igényli ebbe a listába.
+* **Automatikus Fájlgenerálás:** A rendszer a Jinja2 sablonok (`.jinja`) alapján a háttérben (a `/tmp` könyvtárba) legenerálja az összes szükséges Nav2 és SLAM Toolbox paraméterfájlt minden egyes robothoz az indítás pillanatában.
+* **Késleltetett Spawning (Staggered Launch):** A robotok egyszerre történő betöltése a Gazebo szimulátor összeomlásához vagy a CPU túlterheléséhez vezethetett. A dinamikus ciklusba beépítettünk egy 3 másodperces késleltetést (`TimerAction`), így a robotok egymás után, biztonságosan jellenek meg a virtuális térben.
+
+## 2. N-Robotos Térkép-összefűzés (Global Bounding Box Algorithm)
+
+A `map_merge.py` szkript eredetileg fixen a `map1` és `map2` változókat várta, amivel képtelen volt kezelni egy harmadik vagy többedik robotot. Ezt egy teljesen dinamikus, globális keretrendszerre cseréltük:
+
+* **Dinamikus Feliratkozás (Subscribers):** A node bemenetként egy dinamikus `robot_names` paramétert kap a Launch fájltól, és egy ciklus segítségével generálja le a megfelelő feliratkozókat (Subscribers) és szótárakat (Dictionaries).
+* **Globális Befoglalókeret (Bounding Box):** Az új algoritmus kiválaszt egy "horgony" (Anchor) térképet, majd az összes többi robot térképén ORB feature matching (illesztés) vizsgálatot végez. Kiszámol egy olyan hatalmas, közös vásznat (canvas), amelybe az összes sikeresen illesztett térkép belefér, majd ezeket eltolva és forgatva egyetlen globális térképpé olvasztja össze.
+* **Dinamikus TF Generálás:** A sikeres térképillesztés után a szkript automatikusan kiszámítja és publikálja minden robot `map` -> `world` transzformációját (TF tree), garantálva, hogy a navigációs hálózat (Nav2) tudja, hol vannak a robotok a közös térben.
+* **OpenCV UI Optimalizáció:** A fejlesztői vizualizációs ablakban a robotok kameráit és részeredményeit mutató miniatűrök (thumbnails) automatikus sortörést (wrapping) kaptak, így nagyszámú robot esetén sem fagynak ki a képernyőről.
+
+## 3. Dinamikus és Szinkronizált RViz Vizualizáció
+
+Ahogy a robotok száma dinamikussá vált, az RViz konfigurációs fájlt (`navigation.rviz`) is automatizálni kellett, hogy ne kelljen manuálisan hozzáadni a GUI-ban a további robotok vizualizációs rétegeit.
+
+* **Jinja2 RViz Konfiguráció:** Létrehoztunk egy `navigation_template.rviz.jinja` sablont. A Launch fájl futtatásakor ez a sablon generálja le a végleges RViz fájlt, automatikusan létrehozva a `RobotModel`, `LaserScan`, `Path` és `Costmap` rétegeket minden egyes robothoz.
+* **Szín-szinkronizáció:** A vizuális zaj csökkentése és az átláthatóság növelése érdekében a `ROBOTS` listában definiált egyedi RGB színeket a Launch fájl átadja mind az RViz sablonnak, mind az explorációs szkriptnek (`explore_map_any_robots.py`). Ennek köszönhetően a robotok által hagyott útvonal-nyomvonalak (Trajectory), a lézerszkennerek sugarai és az általuk kiválasztott célpont-gömbök (Target Markers) tökéletesen egyező színkódot kaptak, miközben a redundáns, alapértelmezett RViz célpont-nyilakat eltávolítottuk a letisztult felület érdekében.
