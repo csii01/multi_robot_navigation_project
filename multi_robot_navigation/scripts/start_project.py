@@ -6,9 +6,9 @@ import subprocess
 from ament_index_python.packages import get_package_share_directory
 
 # A hálózat izolálása és a stabilabb CycloneDDS kényszerítése
-os.environ["ROS_DOMAIN_ID"] = "1"
-os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST" # Az elavult ROS_LOCALHOST_ONLY helyett
-os.environ["RMW_IMPLEMENTATION"] = "rmw_cyclonedds_cpp"
+#os.environ["ROS_DOMAIN_ID"] = "1"
+#os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST" # Az elavult ROS_LOCALHOST_ONLY helyett
+#os.environ["RMW_IMPLEMENTATION"] = "rmw_cyclonedds_cpp"
 
 # === KOORDINÁTA SABLONOK (PRESETEK) ===
 WORLD_PRESETS = {
