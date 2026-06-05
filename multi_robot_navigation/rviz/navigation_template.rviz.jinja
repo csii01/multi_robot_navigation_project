@@ -1,0 +1,179 @@
+Panels:
+  - Class: rviz_common/Displays
+    Help Height: 0
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /Global Options1
+        - /Status1
+        - /Map1
+      Splitter Ratio: 0.5
+    Tree Height: 356
+  - Class: rviz_common/Selection
+    Name: Selection
+  - Class: rviz_common/Tool Properties
+    Expanded:
+      - /2D Pose Estimate1
+      - /2D Goal Pose1
+    Name: Tool Properties
+    Splitter Ratio: 0.58
+  - Class: rviz_common/Views
+    Expanded:
+      - /Current View1
+    Name: Views
+    Splitter Ratio: 0.5
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Alpha: 0.5
+      Cell Size: 1
+      Class: rviz_default_plugins/Grid
+      Color: 160; 160; 164
+      Enabled: true
+      Line Style:
+        Line Width: 0.03
+        Value: Lines
+      Name: Grid
+      Plane: XY
+      Plane Cell Count: 10
+      Reference Frame: <Fixed Frame>
+      Value: true
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Frame Timeout: 15
+      Frames:
+        All Enabled: true
+      Marker Scale: 1
+      Name: TF
+      Show Arrows: true
+      Show Axes: true
+      Show Names: false
+      Update Interval: 0
+      Value: true
+    - Alpha: 0.7
+      Class: rviz_default_plugins/Map
+      Color Scheme: map
+      Draw Behind: false
+      Enabled: true
+      Name: Global Map
+      Topic:
+        Value: /map
+      Value: true
+    
+    # Restored: Global Frontiers (Orange exploration dots)
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Global Frontiers
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /global_frontiers
+      Value: true
+
+    # ==========================================================
+    # DYNAMIC ROBOT LOOP BEGINS HERE
+    # ==========================================================
+{% for robot in robots %}
+    - Class: rviz_common/Group
+      Displays:
+        - Alpha: 1
+          Class: rviz_default_plugins/RobotModel
+          Collision Enabled: false
+          Description Source: Topic
+          Description Topic:
+            Value: /{{ robot.name }}/robot_description
+          Enabled: true
+          Name: RobotModel
+          TF Prefix: {{ robot.name }}
+          Value: true
+          Visual Enabled: true
+        
+        # Restored: Trajectory Route History (Uses custom robot color)
+        - Alpha: 1
+          Class: rviz_default_plugins/Path
+          Color: {{ robot.color }}
+          Enabled: true
+          Line Style: Lines
+          Line Width: 0.03
+          Name: Trajectory History
+          Topic:
+            Value: /{{ robot.name }}/trajectory
+          Value: true
+
+        # Current Planned Path (Fixed to Blue for contrast)
+        - Alpha: 1
+          Class: rviz_default_plugins/Path
+          Color: 0; 0; 255
+          Enabled: true
+          Line Style: Lines
+          Line Width: 0.03
+          Name: Planned Path
+          Topic:
+            Value: /{{ robot.name }}/plan
+          Value: true
+        
+        # Restored: LaserScan (Uses custom robot color)
+        - Alpha: 1
+          Class: rviz_default_plugins/LaserScan
+          Color: {{ robot.color }}
+          Color Transformer: FlatColor
+          Enabled: true
+          Name: LaserScan
+          Size (m): 0.01
+          Style: Flat Squares
+          Topic:
+            Value: /{{ robot.name }}/scan
+          Use Fixed Frame: true
+          Value: true
+        
+        - Alpha: 0.7
+          Class: rviz_default_plugins/Map
+          Color Scheme: costmap
+          Draw Behind: false
+          Enabled: true
+          Name: Local Costmap
+          Topic:
+            Value: /{{ robot.name }}/local_costmap/costmap
+          Value: true
+      
+      Enabled: true
+      Name: {{ robot.name }}
+{% endfor %}
+    # ==========================================================
+    # DYNAMIC ROBOT LOOP ENDS HERE
+    # ==========================================================
+
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: world
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+    - Class: rviz_default_plugins/Measure
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic:
+        Value: /initialpose
+    - Class: rviz_default_plugins/PublishPoint
+      Topic:
+        Value: /clicked_point
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 15.0
+      Name: Current View
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz)
+Window Geometry:
+  Height: 800
+  Width: 1200
