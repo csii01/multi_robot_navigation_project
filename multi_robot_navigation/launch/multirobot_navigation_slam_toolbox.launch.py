@@ -1,19 +1,19 @@
 import os
+import shutil
+import jinja2
+from tf_transformations import quaternion_from_euler
+
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.actions import TimerAction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction, EmitEvent, LogInfo, RegisterEventHandler
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
-from launch_ros.actions import Node
-from ament_index_python.packages import get_package_share_directory
-from launch_ros.actions import LifecycleNode
-from launch.actions import (DeclareLaunchArgument, EmitEvent, LogInfo, RegisterEventHandler)
+from launch_ros.actions import Node, LifecycleNode
 from launch_ros.event_handlers import OnStateTransition
 from launch.conditions import IfCondition, UnlessCondition
 from launch_ros.events.lifecycle import ChangeState
 from lifecycle_msgs.msg import Transition
 from launch.events import matches_action
-from tf_transformations import quaternion_from_euler
+from ament_index_python.packages import get_package_share_directory
 
 def append_gz_sim_resource_path(path):
     if not path:
@@ -26,353 +26,162 @@ def append_gz_sim_resource_path(path):
     else:
         os.environ["GZ_SIM_RESOURCE_PATH"] = path
 
-
 def generate_launch_description():
 
+    # to check, if newest version is running:
+    print("\n\n" + "="*50)
+    print("HELLO! MULTI-ROBOT DYNAMIC LAUNCH IS RUNNING!")
+    print("="*50 + "\n\n")
 
-    robot_1 = {'name': 'robot_1',
-               'x': -0.57,
-               'y': 2.19,
-               'yaw': 1.5708}
-    robot_1['quaternion'] = quaternion_from_euler(0.0, 0.0, robot_1['yaw'])
+    # ========================================================================
+    # 1. ROBOT CONFIGURATION LIST (Add as many robots as you want here!)
+    # ========================================================================
+    ROBOTS = [
+        {'name': 'robot_1', 'x': -0.57, 'y': 2.19, 'yaw': 1.5708, 'color': '255; 0; 0'},      # Red
+        {'name': 'robot_2', 'x': 2.42, 'y': 2.39, 'yaw': 2.3562, 'color': '25; 255; 0'},      # Green
+        # {'name': 'robot_3', 'x': 0.0, 'y': 0.0, 'yaw': 0.0, 'color': '0; 150; 255'},          # Blue
+    ]
 
-    robot_2 = {'name': 'robot_2',
-               'x': 2.42,
-               'y': 2.39,
-               'yaw': 2.3562}
-    robot_2['quaternion'] = quaternion_from_euler(0.0, 0.0, robot_2['yaw'])
+    # Calculate quaternions for all robots dynamically
+    for robot in ROBOTS:
+        robot['quaternion'] = quaternion_from_euler(0.0, 0.0, robot['yaw'])
 
-
+    # ========================================================================
+    # 2. FILE PATHS & DIRECTORIES
+    # ========================================================================
     pkg_multi_robot_navigation = get_package_share_directory('multi_robot_navigation')
-    #pkg_aws_robomaker_world = get_package_share_directory('aws_robomaker_small_house_world')
-
-    # Add your own gazebo library path here
+    
     gazebo_models_path = os.path.expanduser("~/gazebo_models")
     append_gz_sim_resource_path(gazebo_models_path)
     gazebo_models_path, ignore_last_dir = os.path.split(pkg_multi_robot_navigation)
     append_gz_sim_resource_path(gazebo_models_path)
-    #gazebo_models_path, ignore_last_dir = os.path.split(pkg_aws_robomaker_world)
-    #append_gz_sim_resource_path(gazebo_models_path)
 
-    rviz_config_arg = DeclareLaunchArgument(
-        'rviz_config', default_value='navigation.rviz',
-        description='RViz config file'
-    )
-
-    world_arg = DeclareLaunchArgument(
-        'world', default_value='home.sdf',
-        description='Name of the Gazebo world file to load'
-    )
-
-    sim_time_arg = DeclareLaunchArgument(
-        'use_sim_time', default_value='True',
-        description='Flag to enable use_sim_time'
-    )
-
-    static_tf_arg = DeclareLaunchArgument(
-        'static_map_tf', default_value='false',
-        description='Apply static transform between world and odom frame'
-    )
-
-    slam_params_file_1 = os.path.join(get_package_share_directory("multi_robot_navigation"), 'config', 'slam_toolbox_mapping_1.yaml')
-    slam_params_file_2 = os.path.join(get_package_share_directory("multi_robot_navigation"), 'config', 'slam_toolbox_mapping_2.yaml')
-
-    nav2_navigation_launch_path = os.path.join(
-        get_package_share_directory('nav2_bringup'),
-        'launch',
-        'bringup_launch.py'
-    )
-
-    navigation_params_path_1 = os.path.join(
-        get_package_share_directory('multi_robot_navigation'),
-        'config',
-        'navigation_1.yaml'
-    )
-
-    navigation_params_path_2 = os.path.join(
-        get_package_share_directory('multi_robot_navigation'),
-        'config',
-        'navigation_2.yaml'
-    )
-
-    world_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pkg_multi_robot_navigation, 'launch', 'world.launch.py'),
-        ),
-        launch_arguments={
-        'world': LaunchConfiguration('world'),
-        'rviz': 'false',
-        }.items()
-    )
-
-    robot_1_spawn_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pkg_multi_robot_navigation, 'launch', 'spawn_robot.launch.py'),
-        ),
-        launch_arguments={
-        'name': robot_1['name'],
-        'x': str(robot_1['x']),
-        'y': str(robot_1['y']),
-        'yaw': str(robot_1['yaw']),
-        'static_tf': 'false',
-        }.items()
-    )
-
-    robot_2_spawn_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pkg_multi_robot_navigation, 'launch', 'spawn_robot.launch.py'),
-        ),
-        launch_arguments={
-        'name': robot_2['name'],
-        'x': str(robot_2['x']),
-        'y': str(robot_2['y']),
-        'yaw': str(robot_2['yaw']),
-        'static_tf': 'false',
-        }.items()
-    )
-
-    # Launch rviz
-    rviz_node = Node(
-        package='rviz2',
-        executable='rviz2',
-        arguments=['-d', PathJoinSubstitution([pkg_multi_robot_navigation, 'rviz', LaunchConfiguration('rviz_config')])],
-        parameters=[
-            {'use_sim_time': LaunchConfiguration('use_sim_time')},
-        ]
-    )
-
-    static_world_transform_1 = Node( 
-            package='tf2_ros',
-            executable='static_transform_publisher',
-            name='static_transform',
-            namespace=robot_1['name'],
-            condition=IfCondition(LaunchConfiguration('static_map_tf')),
-            arguments=[str(robot_1['x']),
-                       str(robot_1['y']),
-                       '0.0',
-                       str(robot_1['quaternion'][0]),
-                       str(robot_1['quaternion'][1]),
-                       str(robot_1['quaternion'][2]),
-                       str(robot_1['quaternion'][3]),
-                       'world',
-                       'robot_1/map'],
-    	    parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}])
-
-    static_world_transform_2 = Node( 
-            package='tf2_ros',
-            executable='static_transform_publisher',
-            name='static_transform',
-            namespace=robot_2['name'],
-            condition=IfCondition(LaunchConfiguration('static_map_tf')),
-            arguments=[str(robot_2['x']),
-                       str(robot_2['y']),
-                       '0.0',
-                       str(robot_2['quaternion'][0]),
-                       str(robot_2['quaternion'][1]),
-                       str(robot_2['quaternion'][2]),
-                       str(robot_2['quaternion'][3]),
-                       'world',
-                       'robot_2/map'],
-    	    parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}])
+    nav2_navigation_launch_path = os.path.join(get_package_share_directory('nav2_bringup'), 'launch', 'bringup_launch.py')
     
-    map_merger_node = Node(
-        package='multi_robot_map_merge',
-        executable='map_merge',
-        name='map_merge',
-        output='screen',
-        condition=UnlessCondition(LaunchConfiguration('static_map_tf')),
-        parameters=[
-            {'match_confidence_threshold': 0.05,
-             'map_publish_frequency': 0.5,
-             'use_sim_time': LaunchConfiguration('use_sim_time')},
-        ])
+    rviz_config_arg = DeclareLaunchArgument('rviz_config', default_value='navigation.rviz', description='RViz config file')
+    world_arg = DeclareLaunchArgument('world', default_value='home.sdf', description='Name of Gazebo world file')
+    sim_time_arg = DeclareLaunchArgument('use_sim_time', default_value='True', description='Flag to enable use_sim_time')
+    static_tf_arg = DeclareLaunchArgument('static_map_tf', default_value='false', description='Apply static transform world -> odom')
 
-    start_async_slam_toolbox_node_1 = LifecycleNode(
-        parameters=[
-          slam_params_file_1,
-          {
-            'use_lifecycle_manager': False,
-            'use_sim_time': LaunchConfiguration('use_sim_time')
-          }
-        ],
-        package='slam_toolbox',
-        executable='async_slam_toolbox_node',
-        name='slam_toolbox',
-        output='screen',
-        namespace=robot_1['name'],
-        remappings=[
-            ("/map", "map"),
-            ("/map_metadata", "map_metadata"),
-            ("/slam_toolbox/scan_visualization", "slam_toolbox/scan_visualization"),
-            ("/slam_toolbox/graph_visualization", "slam_toolbox/graph_visualization"),
-        ]
-    )
+    # ========================================================================
+    # 3. STARTUP CLEANUP & JINJA2 PREPARATION
+    # ========================================================================
+    slam_template_path = os.path.join(pkg_multi_robot_navigation, 'config', 'slam_toolbox_mapping_template.yaml.jinja')
+    nav_template_path = os.path.join(pkg_multi_robot_navigation, 'config', 'navigation_template.yaml.jinja')
+    rviz_template_path = os.path.join(pkg_multi_robot_navigation, 'rviz', 'navigation_template.rviz.jinja')
 
-    configure_event_1 = EmitEvent(
-        event=ChangeState(
-          lifecycle_node_matcher=matches_action(start_async_slam_toolbox_node_1),
-          transition_id=Transition.TRANSITION_CONFIGURE
-        )
-    )
+    temp_dir = '/tmp/multi_robot_yamls'
+    if os.path.exists(temp_dir):
+        shutil.rmtree(temp_dir) # Wipe previous run's files
+    os.makedirs(temp_dir)       # Create fresh directory
 
-    activate_event_1 = RegisterEventHandler(
-        OnStateTransition(
-            target_lifecycle_node=start_async_slam_toolbox_node_1,
-            start_state="configuring",
-            goal_state="inactive",
-            entities=[
-                LogInfo(msg="[LifecycleLaunch] Slamtoolbox node is activating."),
-                EmitEvent(event=ChangeState(
-                    lifecycle_node_matcher=matches_action(start_async_slam_toolbox_node_1),
-                    transition_id=Transition.TRANSITION_ACTIVATE
-                ))
+    # Load templates into memory
+    with open(slam_template_path, 'r') as f:
+        slam_template = jinja2.Template(f.read())
+    with open(nav_template_path, 'r') as f:
+        nav_template = jinja2.Template(f.read())
+    with open(rviz_template_path, 'r') as f:
+        rviz_template = jinja2.Template(f.read())
+
+    # Render and save the dynamic RViz file
+    rviz_config_file = os.path.join(temp_dir, 'dynamic_navigation.rviz')
+    with open(rviz_config_file, 'w') as f:
+        f.write(rviz_template.render(robots=ROBOTS))
+
+    # ========================================================================
+    # 4. STATIC LAUNCH ARGUMENTS & GLOBAL NODES (Only spawned once)
+    # ========================================================================
+    launch_actions = []
+
+    launch_actions.extend([
+        rviz_config_arg,
+        world_arg,
+        sim_time_arg,
+        static_tf_arg,
+
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(pkg_multi_robot_navigation, 'launch', 'world.launch.py')),
+            launch_arguments={'world': LaunchConfiguration('world'), 'rviz': 'false'}.items()
+        ),
+        Node(
+            package='rviz2',
+            executable='rviz2',
+            output='screen', 
+            arguments=['-d', rviz_config_file], # Pointing dynamically to generated rviz file
+            parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}]
+        ),
+        Node(
+            package='multi_robot_map_merge',
+            executable='map_merge',
+            name='map_merge',
+            output='screen',
+            condition=UnlessCondition(LaunchConfiguration('static_map_tf')),
+            parameters=[
+                {'match_confidence_threshold': 0.05,
+                 'map_publish_frequency': 0.5,
+                 'use_sim_time': LaunchConfiguration('use_sim_time'),
+                 'robot_names': [r['name'] for r in ROBOTS]} # Dynamic names array
             ]
         )
-    )
+    ])
 
-    start_async_slam_toolbox_node_2 = LifecycleNode(
-        parameters=[
-          slam_params_file_2,
-          {
-            'use_lifecycle_manager': False,
-            'use_sim_time': LaunchConfiguration('use_sim_time')
-          }
-        ],
-        package='slam_toolbox',
-        executable='async_slam_toolbox_node',
-        name='slam_toolbox',
-        output='screen',
-        namespace=robot_2['name'],
-        remappings=[
-            ("/map", "map"),
-            ("/map_metadata", "map_metadata"),
-            ("/slam_toolbox/scan_visualization", "slam_toolbox/scan_visualization"),
-            ("/slam_toolbox/graph_visualization", "slam_toolbox/graph_visualization"),
-        ]
-    )
+    # ========================================================================
+    # 5. DYNAMIC ROBOT LOOP (Generates files and nodes for 'n' robots)
+    # ========================================================================
+    spawn_delay_timer = 30.0 # First robot spawns at 30 seconds
 
-    configure_event_2 = EmitEvent(
-        event=ChangeState(
-          lifecycle_node_matcher=matches_action(start_async_slam_toolbox_node_2),
-          transition_id=Transition.TRANSITION_CONFIGURE
+    for robot in ROBOTS:
+        r_name = robot['name']
+        
+        # --- Generate Temp YAML Files ---
+        rendered_slam_yaml = slam_template.render(robot_name=r_name)
+        rendered_nav_yaml = nav_template.render(robot_name=r_name)
+
+        slam_params_file = os.path.join(temp_dir, f'{r_name}_slam_toolbox.yaml')
+        nav_params_file = os.path.join(temp_dir, f'{r_name}_navigation.yaml')
+
+        with open(slam_params_file, 'w') as f:
+            f.write(rendered_slam_yaml)
+        with open(nav_params_file, 'w') as f:
+            f.write(rendered_nav_yaml)
+
+        # --- Gazebo Spawner ---
+        robot_spawn = IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(pkg_multi_robot_navigation, 'launch', 'spawn_robot.launch.py')),
+            launch_arguments={'name': r_name, 'x': str(robot['x']), 'y': str(robot['y']), 'yaw': str(robot['yaw']), 'static_tf': 'false'}.items()
         )
-    )
+        launch_actions.append(TimerAction(period=spawn_delay_timer, actions=[robot_spawn]))
+        spawn_delay_timer += 3.0 # Add 3 seconds for the next robot so Gazebo doesn't freeze
 
-    activate_event_2 = RegisterEventHandler(
-        OnStateTransition(
-            target_lifecycle_node=start_async_slam_toolbox_node_2,
-            start_state="configuring",
-            goal_state="inactive",
-            entities=[
-                LogInfo(msg="[LifecycleLaunch] Slamtoolbox node is activating."),
-                EmitEvent(event=ChangeState(
-                    lifecycle_node_matcher=matches_action(start_async_slam_toolbox_node_2),
-                    transition_id=Transition.TRANSITION_ACTIVATE
-                ))
-            ]
+        # --- Transforms & Relays ---
+        launch_actions.append(Node( 
+            package='tf2_ros', executable='static_transform_publisher', name='static_transform', namespace=r_name,
+            condition=IfCondition(LaunchConfiguration('static_map_tf')),
+            arguments=[str(robot['x']), str(robot['y']), '0.0', str(robot['quaternion'][0]), str(robot['quaternion'][1]), str(robot['quaternion'][2]), str(robot['quaternion'][3]), 'world', f'{r_name}/map'],
+            parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}]
+        ))
+
+        launch_actions.append(Node(package='topic_tools', executable='relay', name=f'relay_tf_{r_name}', output='screen', arguments=['tf', f'{r_name}/tf'], parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}]))
+        launch_actions.append(Node(package='topic_tools', executable='relay', name=f'relay_tf_static_{r_name}', output='screen', arguments=['tf_static', f'{r_name}/tf_static'], parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}]))
+
+        # --- SLAM Toolbox Lifecycle Orchestration ---
+        slam_node = LifecycleNode(
+            parameters=[slam_params_file, {'use_lifecycle_manager': False, 'use_sim_time': LaunchConfiguration('use_sim_time')}],
+            package='slam_toolbox', executable='async_slam_toolbox_node', name='slam_toolbox', output='screen', namespace=r_name,
+            remappings=[("/map", "map"), ("/map_metadata", "map_metadata"), ("/slam_toolbox/scan_visualization", "slam_toolbox/scan_visualization"), ("/slam_toolbox/graph_visualization", "slam_toolbox/graph_visualization")]
         )
-    )
+        
+        launch_actions.append(slam_node)
+        launch_actions.append(EmitEvent(event=ChangeState(lifecycle_node_matcher=matches_action(slam_node), transition_id=Transition.TRANSITION_CONFIGURE)))
+        launch_actions.append(RegisterEventHandler(OnStateTransition(
+            target_lifecycle_node=slam_node, start_state="configuring", goal_state="inactive",
+            entities=[LogInfo(msg=f"[LifecycleLaunch] SLAM node for {r_name} is activating."), EmitEvent(event=ChangeState(lifecycle_node_matcher=matches_action(slam_node), transition_id=Transition.TRANSITION_ACTIVATE))]
+        )))
 
-    navigation_launch_1 = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(nav2_navigation_launch_path),
-        launch_arguments={
-                'use_sim_time': LaunchConfiguration('use_sim_time'),
-                'namespace': '/robot_1',
-                'params_file': navigation_params_path_1,
-                'slam': 'True',
-                'use_localization': 'False',
-                'use_composition': 'False',
-                'autostart': 'True',
-                'use_namespace': 'True',
-        }.items()
-    )
+        # --- Nav2 Bringup ---
+        launch_actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(nav2_navigation_launch_path),
+            launch_arguments={'use_sim_time': LaunchConfiguration('use_sim_time'), 'namespace': f'/{r_name}', 'params_file': nav_params_file, 'slam': 'True', 'use_localization': 'False', 'use_composition': 'False', 'autostart': 'True', 'use_namespace': 'True'}.items()
+        ))
 
-    navigation_launch_2 = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(nav2_navigation_launch_path),
-        launch_arguments={
-                'use_sim_time': LaunchConfiguration('use_sim_time'),
-                'namespace': '/robot_2',
-                'params_file': navigation_params_path_2,
-                'slam': 'True',
-                'use_localization': 'False',
-                'use_composition': 'False',
-                'autostart': 'True',
-                'use_namespace': 'True',
-        }.items()
-    )
-
-    relay_tf_1 = Node(
-        package='topic_tools',
-        executable='relay',
-        name='relay_tf_1',
-        output='screen',
-        arguments=['tf', 'robot_1/tf'],
-        parameters=[
-            {'use_sim_time': LaunchConfiguration('use_sim_time')},
-        ]
-    )
-
-    relay_tf_static_1 = Node(
-        package='topic_tools',
-        executable='relay',
-        name='relay_tf_static_1',
-        output='screen',
-        arguments=['tf_static', 'robot_1/tf_static'],
-        parameters=[
-            {'use_sim_time': LaunchConfiguration('use_sim_time')},
-        ]
-    )
-
-    relay_tf_2 = Node(
-        package='topic_tools',
-        executable='relay',
-        name='relay_tf_2',
-        output='screen',
-        arguments=['tf', 'robot_2/tf'],
-        parameters=[
-            {'use_sim_time': LaunchConfiguration('use_sim_time')},
-        ]
-    )
-
-    relay_tf_static_2 = Node(
-        package='topic_tools',
-        executable='relay',
-        name='relay_tf_static_2',
-        output='screen',
-        arguments=['tf_static', 'robot_2/tf_static'],
-        parameters=[
-            {'use_sim_time': LaunchConfiguration('use_sim_time')},
-        ]
-    )
-
-    launchDescriptionObject = LaunchDescription()
-
-    launchDescriptionObject.add_action(rviz_config_arg)
-    launchDescriptionObject.add_action(sim_time_arg)
-    launchDescriptionObject.add_action(static_tf_arg)
-    launchDescriptionObject.add_action(world_arg)
-    launchDescriptionObject.add_action(world_launch)
-    launchDescriptionObject.add_action(
-        TimerAction(period=30.0, actions=[robot_1_spawn_launch])
-    )
-    launchDescriptionObject.add_action(
-        TimerAction(period=33.0, actions=[robot_2_spawn_launch])
-    )
-    launchDescriptionObject.add_action(rviz_node)
-    launchDescriptionObject.add_action(static_world_transform_1)
-    launchDescriptionObject.add_action(static_world_transform_2)
-    launchDescriptionObject.add_action(map_merger_node)
-    launchDescriptionObject.add_action(start_async_slam_toolbox_node_1)
-    launchDescriptionObject.add_action(configure_event_1)
-    launchDescriptionObject.add_action(activate_event_1)
-    launchDescriptionObject.add_action(start_async_slam_toolbox_node_2)
-    launchDescriptionObject.add_action(configure_event_2)
-    launchDescriptionObject.add_action(activate_event_2)
-    launchDescriptionObject.add_action(navigation_launch_1)
-    launchDescriptionObject.add_action(navigation_launch_2)
-    launchDescriptionObject.add_action(relay_tf_1)
-    launchDescriptionObject.add_action(relay_tf_static_1)
-    launchDescriptionObject.add_action(relay_tf_2)
-    launchDescriptionObject.add_action(relay_tf_static_2)
-
-    return launchDescriptionObject
+    return LaunchDescription(launch_actions)
